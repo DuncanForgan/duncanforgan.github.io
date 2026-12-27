@@ -132,7 +132,7 @@ onBeforeUnmount(() => {
 .reading-progress-fill {
   width: 100%;
   height: 100%;
-  background-color: var(--theme-primary);
+  background-color: currentColor;
   transform-origin: left;
 }
 
