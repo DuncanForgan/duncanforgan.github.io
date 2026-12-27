@@ -1,5 +1,16 @@
 <template>
   <div class="blog">
+    <div
+      v-if="!loading && !error && scrollable"
+      class="reading-progress"
+      role="progressbar"
+      aria-label="Reading progress"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      :aria-valuenow="Math.round(readingProgress)"
+    >
+      <div class="reading-progress-fill" :style="{ transform: `scaleX(${readingProgress / 100})` }"></div>
+    </div>
     <div v-if="loading" class="loading">Loading...</div>
     <div v-else-if="error" class="error">{{ error }}</div>
     <article v-else class="post-content">
@@ -24,7 +35,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { marked } from 'marked'
 import { blogPosts } from '../config/blogPosts'
@@ -35,6 +46,18 @@ const loading = ref(true)
 const error = ref(null)
 const markdownContent = ref('')
 const postTitle = ref('')
+const readingProgress = ref(0)
+const scrollable = ref(false)
+let resizeObserver
+
+const updateReadingProgress = () => {
+  const maxScroll = document.documentElement.scrollHeight - document.documentElement.clientHeight
+  scrollable.value = maxScroll > 0
+  readingProgress.value = maxScroll > 0
+    ? Math.min(100, Math.max(0, window.scrollY / maxScroll * 100))
+    : 0
+}
+
 const postMetadata = computed(() => blogPosts.find(post => post.slug === route.params.slug))
 const renderedTitle = computed(() => marked.parseInline(postTitle.value))
 const formattedPostDate = computed(() => {
@@ -56,6 +79,11 @@ const renderedContent = computed(() => {
 })
 
 onMounted(async () => {
+  window.addEventListener('scroll', updateReadingProgress, { passive: true })
+  window.addEventListener('resize', updateReadingProgress)
+  resizeObserver = new ResizeObserver(updateReadingProgress)
+  resizeObserver.observe(document.body)
+
   const slug = route.params.slug
   try {
     // Import the markdown file dynamically
@@ -74,15 +102,40 @@ onMounted(async () => {
     
     markdownContent.value = content
     loading.value = false
+    await nextTick()
+    updateReadingProgress()
   } catch (err) {
     error.value = `Post not found: ${slug}`
     loading.value = false
     console.error('Error loading post:', err)
   }
 })
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', updateReadingProgress)
+  window.removeEventListener('resize', updateReadingProgress)
+  resizeObserver?.disconnect()
+})
 </script>
 
 <style scoped>
+.reading-progress {
+  position: fixed;
+  z-index: 1000;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 4px;
+  pointer-events: none;
+}
+
+.reading-progress-fill {
+  width: 100%;
+  height: 100%;
+  background-color: var(--theme-primary);
+  transform-origin: left;
+}
+
 .post-content {
   max-width: 680px;
   margin: 0 auto;
