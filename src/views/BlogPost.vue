@@ -26,7 +26,7 @@
       </header>
       <!-- Note: v-html is used here to render markdown. Since markdown files are -->
       <!-- part of the repository and not user-generated, this is safe. -->
-      <div v-html="renderedContent" class="markdown-content"></div>
+      <div ref="markdownContainer" v-html="renderedContent" class="markdown-content"></div>
       <div class="nav-links">
         <router-link to="/blog" class="btn-back">← Back to Blog List</router-link>
       </div>
@@ -35,16 +35,18 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount, computed, nextTick } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { marked } from 'marked'
 import { blogPosts } from '../config/blogPosts'
+import { initializeBlueskyEmbeds, renderBlogMarkdown } from '../blueskyEmbeds'
 import avatar from '../assets/Elevate-1521-crop.png'
 
 const route = useRoute()
 const loading = ref(true)
 const error = ref(null)
 const markdownContent = ref('')
+const markdownContainer = ref(null)
 const postTitle = ref('')
 const readingProgress = ref(0)
 const scrollable = ref(false)
@@ -73,21 +75,25 @@ const formattedPostDate = computed(() => {
 const renderedContent = computed(() => {
   if (markdownContent.value) {
     const contentWithoutTitle = markdownContent.value.replace(/^#\s+.+(?:\r?\n|$)/m, '')
-    return marked(contentWithoutTitle)
+    return renderBlogMarkdown(contentWithoutTitle)
   }
   return ''
 })
 
-onMounted(async () => {
-  window.addEventListener('scroll', updateReadingProgress, { passive: true })
-  window.addEventListener('resize', updateReadingProgress)
-  resizeObserver = new ResizeObserver(updateReadingProgress)
-  resizeObserver.observe(document.body)
-
-  const slug = route.params.slug
+watch(() => route.params.slug, async (slug, previousSlug, onCleanup) => {
+  const controller = new AbortController()
+  let active = true
+  onCleanup(() => {
+    active = false
+    controller.abort()
+  })
+  loading.value = true
+  error.value = null
+  markdownContent.value = ''
   try {
     // Import the markdown file dynamically
     const module = await import(`../posts/${slug}.md?raw`)
+    if (!active) return
     const content = module.default
     
     // Extract title from first H1 heading if present
@@ -103,12 +109,22 @@ onMounted(async () => {
     markdownContent.value = content
     loading.value = false
     await nextTick()
+    if (!active) return
+    initializeBlueskyEmbeds(markdownContainer.value, controller.signal)
     updateReadingProgress()
   } catch (err) {
+    if (!active) return
     error.value = `Post not found: ${slug}`
     loading.value = false
     console.error('Error loading post:', err)
   }
+}, { immediate: true })
+
+onMounted(() => {
+  window.addEventListener('scroll', updateReadingProgress, { passive: true })
+  window.addEventListener('resize', updateReadingProgress)
+  resizeObserver = new ResizeObserver(updateReadingProgress)
+  resizeObserver.observe(document.body)
 })
 
 onBeforeUnmount(() => {
@@ -264,6 +280,11 @@ onBeforeUnmount(() => {
   padding-left: 1rem;
   margin-left: 0;  
   font-style: italic;
+}
+
+.markdown-content :deep(.bluesky-post-embed) {
+  margin: 1.5rem 0;
+  max-width: 600px;
 }
 
 .nav-links {
