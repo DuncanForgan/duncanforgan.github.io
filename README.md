@@ -59,6 +59,16 @@ src/
 
 Create a new markdown file in `src/posts/` and add its metadata to `src/config/blogPosts.js`: `slug`, `title`, `date`, `excerpt`, and a nonempty `tags` array of topic names. Reuse existing tag names where appropriate so related posts are easy to identify. Tags are displayed on each post card on the blog list page.
 
+### Embedding Bluesky posts
+
+Place a Bluesky post URL on its own line, separated from surrounding paragraphs by blank lines:
+
+```text
+https://bsky.app/profile/example.bsky.social/post/3example
+```
+
+The post loads automatically from Bluesky in the reader's browser. A link remains available if the embed cannot load. URLs in prose, links, or code are not embedded.
+
 ## Deployment
 
 The built static site can be deployed to any static hosting service like:
